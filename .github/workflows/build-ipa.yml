@@ -20,6 +20,7 @@ jobs:
           gh release download ios-source --repo "$GITHUB_REPOSITORY" --pattern "ios-project.zip"
           mkdir ios && unzip -q ios-project.zip -d ios && rm ios-project.zip
           find ios -name "*.sh" -exec chmod +x {} +
+          chmod -R u+rwX,+x ios
           find ios -maxdepth 3 -type d -name Il2CppOutputProject -exec chmod -R +x {} +
       - name: Compile (unsigned)
         run: |
