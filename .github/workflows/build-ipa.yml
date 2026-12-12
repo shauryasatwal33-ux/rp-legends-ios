@@ -1,0 +1,40 @@
+name: Build IPA
+
+# Run by hand: Actions > Build IPA > Run workflow.
+# Needs a release called "ios-source" holding ios-project.zip (the Xcode project exported by Unity).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Get the Xcode project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ios-source --repo "$GITHUB_REPOSITORY" --pattern "ios-project.zip"
+          mkdir ios && unzip -q ios-project.zip -d ios && rm ios-project.zip
+          find ios -name "*.sh" -exec chmod +x {} +
+          find ios -maxdepth 3 -type d -name Il2CppOutputProject -exec chmod -R +x {} +
+      - name: Compile (unsigned)
+        run: |
+          cd "$(dirname "$(find ios -maxdepth 3 -name Unity-iPhone.xcodeproj | head -1)")"
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_BITCODE=NO build | tail -n 200
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Pack the IPA
+        run: |
+          app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          test -n "$app"
+          mkdir Payload && cp -R "$app" Payload/ && zip -qry RPLegends-unsigned.ipa Payload
+          ls -lh RPLegends-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RPLegends-IPA
+          path: RPLegends-unsigned.ipa
+          compression-level: 0
